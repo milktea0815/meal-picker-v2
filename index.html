@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>今天吃什麼？外食預算與營養決策器 V2.0｜淡江生活圈智慧飲食助手</title>
+    <meta name="description" content="結合每日餐費預算監控、熱量攝取追蹤與智慧平衡加權演算法的外食決策工具 V2.0，內建淡江大學周邊商圈口袋名單與視覺化分析。">
+    <meta property="og:title" content="今天吃什麼？外食預算與營養決策器 V2.0">
+    <meta property="og:description" content="動態連動今日剩餘預算與熱量額度的智慧抽餐與外食記帳系統 V2.0。">
+    <meta property="og:type" content="website">
+    <!-- 內嵌 SVG Favicon（免額外請求） -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍱</text></svg>">
+
+    <!-- Google Fonts: Plus Jakarta Sans & Noto Sans TC -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- 自訂設計系統樣式表（零執行期編譯負擔） -->
+    <link rel="stylesheet" href="css/styles.css">
+
+    <!-- 鎖定版本之 Chart.js CDN（搭配 defer 與離線自動降級防護） -->
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <!-- 模組化應用程式腳本 -->
+    <script defer src="js/data.js"></script>
+    <script defer src="js/engine.js"></script>
+    <script defer src="js/charts.js"></script>
+    <script defer src="js/app.js"></script>
+</head>
+<body>
+
+    <!-- 全域無障礙 Toast 提示訊息容器 -->
+    <div id="toast-container" class="toast-container" role="status" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- 1. 頂部導覽列與 Demo 控制區 -->
+    <header class="site-header">
+        <div class="container header-inner">
+            <div class="brand-group">
+                <div class="brand-mark" aria-hidden="true">🍱</div>
+                <div>
+                    <h1 class="brand-title">
+                        今天吃什麼？<span class="brand-title-accent">外食預算與營養決策器</span>
+                        <span class="badge badge-orange" style="vertical-align:middle;margin-left:0.35rem;">V2.0</span>
+                    </h1>
+                    <p class="brand-subtitle">Smart Dining &amp; Budget Decision System v2.0 · 淡江生活圈實戰版</p>
+                </div>
+            </div>
+
+            <div class="header-actions">
+                <button type="button" id="btn-load-demo" class="btn btn-primary">
+                    <span aria-hidden="true">✨</span> 一鍵載入一週範例 (Demo)
+                </button>
+                <button type="button" id="btn-reset-all" data-confirm-step="0" class="btn btn-ghost-danger">
+                    <span aria-hidden="true">🔄</span> <span id="btn-reset-text">清空重置資料</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主內容區 -->
+    <main class="container main-content">
+
+        <!-- 2. 今日即時狀態儀表板 -->
+        <section aria-labelledby="heading-dashboard">
+            <div class="panel panel-padded">
+                <div class="section-header-bar">
+                    <div class="section-heading-group">
+                        <span class="section-accent-bar" aria-hidden="true"></span>
+                        <div>
+                            <h2 id="heading-dashboard" class="section-title">今日即時預算與熱量監控</h2>
+                            <p class="section-desc">動態連動下方智慧抽餐權重，協助避免月底超支與熱量失控</p>
+                        </div>
+                    </div>
+
+                    <div class="goal-inputs-row">
+                        <div class="goal-field goal-field--budget">
+                            <label for="daily-budget-input" class="goal-label">每日餐費上限 (NT$)</label>
+                            <input type="number" id="daily-budget-input" class="goal-number-input" min="50" max="10000" step="10" value="300">
+                        </div>
+                        <div class="goal-field goal-field--cal">
+                            <label for="daily-cal-input" class="goal-label">每日熱量目標 (kcal)</label>
+                            <input type="number" id="daily-cal-input" class="goal-number-input" min="500" max="10000" step="50" value="2000">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4 張核心指標卡片 -->
+                <div class="kpi-grid">
+                    <!-- 卡片 1：今日已花費 / 剩餘預算 -->
+                    <article class="kpi-card">
+                        <div>
+                            <div class="kpi-top">
+                                <span class="kpi-label">今日已花費 / 剩餘預算</span>
+                                <span class="kpi-icon kpi-icon--orange" aria-hidden="true">💰</span>
+                            </div>
+                            <div class="kpi-value-row">
+                                <span class="kpi-value">NT$ <span id="kpi-today-spent">0</span></span>
+                                <span class="kpi-target">/ <span id="kpi-budget-target-display">$300</span></span>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="progress-meta">
+                                <span id="kpi-budget-pct" class="text-safe">0%</span>
+                                <span id="kpi-budget-remain" class="text-muted">剩餘 $300</span>
+                            </div>
+                            <div class="progress-track">
+                                <div id="kpi-budget-bar" class="progress-fill fill-safe" style="width: 0%;"></div>
+                            </div>
+                        </div>
+                    </article>
+
+                    <!-- 卡片 2：今日已攝取 / 剩餘熱量 -->
+                    <article class="kpi-card">
+                        <div>
+                            <div class="kpi-top">
+                                <span class="kpi-label">今日已攝取 / 剩餘熱量</span>
+                                <span class="kpi-icon kpi-icon--emerald" aria-hidden="true">🔥</span>
+                            </div>
+                            <div class="kpi-value-row">
+                                <span class="kpi-value"><span id="kpi-today-cal">0</span></span>
+                                <span class="kpi-target">/ <span id="kpi-cal-target-display">2,000</span> kcal</span>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="progress-meta">
+                                <span id="kpi-cal-pct" class="text-safe">0%</span>
+                                <span id="kpi-cal-remain" class="text-muted">剩餘 2,000 kcal</span>
+                            </div>
+                            <div class="progress-track">
+                                <div id="kpi-cal-bar" class="progress-fill fill-safe" style="width: 0%;"></div>
+                            </div>
+                        </div>
+                    </article>
+
+                    <!-- 卡片 3：本週累計外食總花費 -->
+                    <article class="kpi-card">
+                        <div>
+                            <div class="kpi-top">
+                                <span class="kpi-label">本週累計外食總花費</span>
+                                <span class="kpi-icon kpi-icon--amber" aria-hidden="true">🧾</span>
+                            </div>
+                            <div class="kpi-value-row">
+                                <span class="kpi-value">NT$ <span id="kpi-week-spent">0</span></span>
+                            </div>
+                        </div>
+                        <div class="kpi-footer tabular-nums">
+                            <span id="kpi-week-meals" class="text-muted" style="font-weight:600;">近 7 日共 0 餐</span>
+                            <span id="kpi-week-avg" class="text-brand" style="font-weight:800;">均價 $0/餐</span>
+                        </div>
+                    </article>
+
+                    <!-- 卡片 4：近期營養均衡指數 -->
+                    <article class="kpi-card">
+                        <div>
+                            <div class="kpi-top">
+                                <span class="kpi-label">近期營養均衡指數</span>
+                                <span class="kpi-icon kpi-icon--teal" aria-hidden="true">🥗</span>
+                            </div>
+                            <div class="kpi-value-row" style="gap:0.5rem;">
+                                <span id="kpi-nutrition-score" class="kpi-value text-muted">--</span>
+                                <span id="kpi-nutrition-badge" class="badge badge-neutral">尚無紀錄</span>
+                            </div>
+                        </div>
+                        <p id="kpi-nutrition-desc" class="kpi-footer text-muted">
+                            依據近 10 餐蛋白質與蔬果星等綜合計算
+                        </p>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. 智慧決策抽餐系統 -->
+        <section class="panel panel-padded" aria-labelledby="heading-smart-draw">
+            <div class="section-header-bar smart-header">
+                <div class="section-heading-group">
+                    <span class="section-accent-bar" aria-hidden="true"></span>
+                    <div>
+                        <h2 id="heading-smart-draw" class="section-title">智慧決策抽餐系統</h2>
+                        <p class="section-desc">自動依目前時間帶入餐期，並結合商圈距離、剩餘預算與營養均衡度加權推薦</p>
+                    </div>
+                </div>
+
+                <div class="smart-toggle-box">
+                    <div>
+                        <div class="smart-toggle-title">🧠 智慧平衡加權模式</div>
+                        <p class="smart-toggle-sub">自動避開近 2 餐重複店家，優先推薦不超支且高均衡餐點</p>
+                    </div>
+                    <label class="switch" for="smart-weight-toggle">
+                        <input type="checkbox" id="smart-weight-toggle" checked aria-label="開啟智慧平衡加權模式">
+                        <span class="switch-slider"></span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="decision-grid">
+                <!-- 左側：多維度篩選器 -->
+                <div class="filter-box">
+                    <div>
+                        <label for="filter-zone" class="field-label">📍 商圈 / 步行距離篩選</label>
+                        <select id="filter-zone" class="select-control">
+                            <option value="全部區域">🌐 全部區域（不限距離）</option>
+                            <option value="大學城">🏫 大學城（步行 3 分）</option>
+                            <option value="水源街">🍜 水源街（步行 5 分）</option>
+                            <option value="北新路">🍱 北新路（步行 8 分）</option>
+                            <option value="大田寮/英專路">🛵 大田寮/英專路（騎車/步行 12 分）</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <span class="field-label">⏰ 選擇用餐時段（已依現在時間自動選取）</span>
+                        <div id="mealtime-group" class="mealtime-grid" role="group" aria-label="選擇用餐時段">
+                            <button type="button" data-time="早餐" class="mealtime-btn" aria-pressed="false">🌅 早餐</button>
+                            <button type="button" data-time="午餐" class="mealtime-btn" aria-pressed="false">☀️ 午餐</button>
+                            <button type="button" data-time="晚餐" class="mealtime-btn" aria-pressed="false">🌙 晚餐</button>
+                            <button type="button" data-time="宵夜" class="mealtime-btn" aria-pressed="false">🦉 宵夜</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="slider-header">
+                            <label for="filter-price-slider" class="field-label" style="margin-bottom:0;">💵 單餐預算上限</label>
+                            <div class="slider-actions">
+                                <button type="button" id="btn-sync-remain-budget" class="quick-budget-chip">
+                                    ⚡ 套用剩餘 $300
+                                </button>
+                                <span id="filter-price-label" class="price-readout">NT$ 180</span>
+                            </div>
+                        </div>
+                        <input type="range" id="filter-price-slider" class="range-slider" min="50" max="300" step="10" value="180">
+                        <div class="slider-ticks">
+                            <span id="slider-min-tick">$50 (銅板)</span>
+                            <span id="slider-mid-tick">$175</span>
+                            <span id="slider-max-tick">$300 (豪華)</span>
+                        </div>
+                    </div>
+
+                    <div class="draw-cta-area">
+                        <div class="eligible-row">
+                            <span class="text-muted" style="font-weight:600;">目前條件下可選店家數：</span>
+                            <span id="eligible-count-badge" class="badge badge-orange">18 家符合</span>
+                        </div>
+                        <button type="button" id="btn-start-draw" class="btn btn-primary btn-lg" style="width:100%;">
+                            <span aria-hidden="true">🎰</span> 開始智慧抽餐！
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 右側：抽卡結果舞台 -->
+                <div id="draw-stage" class="draw-stage" aria-live="polite">
+                    <!-- 初始待機畫面 -->
+                    <div id="draw-idle-view" class="idle-box">
+                        <div class="idle-icon" aria-hidden="true">🍽️</div>
+                        <h3 class="idle-title">準備好解決選擇障礙了嗎？</h3>
+                        <p class="idle-desc">
+                            設定好左側的商圈、餐期與單餐預算（或點「⚡ 套用剩餘」對齊今日餘額），點擊「開始智慧抽餐！」立即獲得最適推薦。
+                        </p>
+                    </div>
+
+                    <!-- 抽中結果卡片 -->
+                    <div id="draw-result-view" class="result-box hidden">
+                        <div class="result-badges">
+                            <span id="card-zone-badge" class="badge badge-orange">📍 大學城</span>
+                            <span id="card-cuisine-badge" class="badge badge-amber">🍱 便當飯類</span>
+                        </div>
+
+                        <h3 id="card-meal-name" class="result-title">大學城招牌雞腿便當</h3>
+
+                        <div class="result-metrics">
+                            <div class="metric-tile">
+                                <span class="metric-tile-label">預估花費</span>
+                                <span class="metric-tile-val text-brand">$<span id="card-meal-price">115</span></span>
+                            </div>
+                            <div class="metric-tile">
+                                <span class="metric-tile-label">預估熱量</span>
+                                <span class="metric-tile-val"><span id="card-meal-cal">820</span> <small style="font-weight:600;font-size:0.72rem;">kcal</small></span>
+                            </div>
+                            <div class="metric-tile">
+                                <span class="metric-tile-label">營養均衡</span>
+                                <span id="card-meal-stars" class="metric-tile-val stars-text">★★★★☆</span>
+                            </div>
+                        </div>
+
+                        <div id="card-reason-box" class="reason-banner reason-banner--good">
+                            <span id="card-reason-icon" aria-hidden="true">💡</span>
+                            <span id="card-reason-text">符合今日剩餘預算，且蛋白質充足！</span>
+                        </div>
+
+                        <div id="card-action-buttons" class="result-actions">
+                            <button type="button" id="btn-accept-meal" class="btn btn-emerald btn-accept">
+                                <span aria-hidden="true">✅</span> 決定吃這家！（計入今日紀錄）
+                            </button>
+                            <button type="button" id="btn-redraw-meal" class="btn btn-secondary">
+                                <span aria-hidden="true">🔄</span> 換一家重抽
+                            </button>
+                        </div>
+
+                        <div>
+                            <a id="card-maps-link" class="map-link" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer">
+                                <span aria-hidden="true">🗺️</span> 在 Google 地圖搜尋店家位置 ↗
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. 雙視角數據視覺化圖表 -->
+        <section class="charts-grid" aria-label="本週外食花費與熱量統計圖表">
+            <!-- 圖表一：本週外食花費佔比 -->
+            <div class="panel panel-padded">
+                <div class="chart-card-head">
+                    <div>
+                        <h2 class="section-title">本週外食花費佔比分析</h2>
+                        <p class="section-desc">切換視角檢視飲食類型偏好或常去商圈</p>
+                    </div>
+                    <div class="segmented-control" role="group" aria-label="花費佔比統計維度">
+                        <button type="button" id="pie-mode-cuisine" class="seg-btn active">料理類別</button>
+                        <button type="button" id="pie-mode-zone" class="seg-btn">商圈分布</button>
+                    </div>
+                </div>
+
+                <div class="chart-viewport">
+                    <canvas id="spendingDoughnutChart"></canvas>
+                    <div id="doughnut-fallback" class="hidden"></div>
+                    <div id="doughnut-empty-hint" class="chart-empty-overlay hidden">
+                        <span>尚無本週花費紀錄，請先抽餐記帳或點擊右上角「載入一週範例」</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 圖表二：近 7 日每日攝取熱量趨勢 -->
+            <div class="panel panel-padded">
+                <div class="chart-card-head">
+                    <div>
+                        <h2 class="section-title">近 7 日每日攝取熱量趨勢</h2>
+                        <p class="section-desc">紅色虛線為每日熱量目標（翡翠綠：達標／珊瑚紅：超標）</p>
+                    </div>
+                    <div class="chart-legend-inline">
+                        <span><span class="legend-dot" style="background:#10b981;"></span>達標日</span>
+                        <span><span class="legend-dot" style="background:#f43f5e;"></span>超標日</span>
+                    </div>
+                </div>
+
+                <div class="chart-viewport">
+                    <canvas id="calorieTrendChart"></canvas>
+                    <div id="calorie-fallback" class="hidden"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 5. 口袋名單管理與用餐歷史紀錄（雙分頁切換 + 匯出/匯入還原） -->
+        <section class="panel" aria-label="口袋名單與用餐紀錄管理">
+            <div class="tabs-header">
+                <div class="tablist" role="tablist" aria-label="資料管理分頁">
+                    <button type="button" id="tab-btn-menu" class="tab-btn active" role="tab" aria-selected="true" aria-controls="tab-panel-menu">
+                        🏪 口袋名單管理 (<span id="tab-menu-count">18</span>)
+                    </button>
+                    <button type="button" id="tab-btn-history" class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-panel-history">
+                        📋 用餐紀錄明細 (<span id="tab-history-count">0</span>)
+                    </button>
+                </div>
+
+                <div class="tabs-toolbar">
+                    <input type="file" id="input-import-file" class="sr-only" accept=".json,application/json">
+                    <button type="button" id="btn-import-json" class="btn btn-secondary btn-sm">
+                        <span aria-hidden="true">📥</span> 匯入備份還原
+                    </button>
+                    <button type="button" id="btn-export-json" class="btn btn-secondary btn-sm">
+                        <span aria-hidden="true">💾</span> 匯出 JSON 備份
+                    </button>
+                </div>
+            </div>
+
+            <!-- 分頁 A：新增/編輯/搜尋口袋名單 -->
+            <div id="tab-panel-menu" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-menu">
+                <form id="form-add-store" class="store-form-card">
+                    <div class="store-form-head">
+                        <h3 style="font-size:0.9rem;font-weight:800;">➕ 新增校園周邊愛店</h3>
+                        <span class="text-muted" style="font-size:0.74rem;">可自訂適用時段，亦可在下方卡片點擊「🍽️ 記帳」直接計入今日餐點</span>
+                    </div>
+
+                    <div class="store-form-grid">
+                        <div>
+                            <label for="input-store-name" class="sr-only">店家與餐點名稱</label>
+                            <input type="text" id="input-store-name" class="input-control" placeholder="店家與餐點名稱 (如: 水源街鴨肉飯)" maxlength="80" required>
+                        </div>
+
+                        <div>
+                            <label for="input-store-zone" class="sr-only">所屬商圈</label>
+                            <select id="input-store-zone" class="select-control">
+                                <option value="大學城">🏫 大學城</option>
+                                <option value="水源街">🍜 水源街</option>
+                                <option value="北新路">🍱 北新路</option>
+                                <option value="大田寮/英專路">🛵 大田寮/英專路</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label for="input-store-cuisine" class="sr-only">料理類別</label>
+                            <select id="input-store-cuisine" class="select-control">
+                                <option value="便當飯類">🍱 便當飯類</option>
+                                <option value="麵食小吃">🍜 麵食小吃</option>
+                                <option value="健康餐盒">🥗 健康餐盒</option>
+                                <option value="日式料理">🍣 日式料理</option>
+                                <option value="韓式/鍋物">🍲 韓式/鍋物</option>
+                                <option value="早午餐輕食">🥪 早午餐輕食</option>
+                                <option value="超商/其他">🏪 超商/其他</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label for="input-store-price" class="sr-only">價格 (NT$)</label>
+                            <input type="number" id="input-store-price" class="input-control" placeholder="價格 ($)" min="10" max="5000" required>
+                        </div>
+
+                        <div>
+                            <label for="input-store-cal" class="sr-only">預估熱量 (kcal)</label>
+                            <input type="number" id="input-store-cal" class="input-control" placeholder="熱量 (kcal)" min="30" max="5000" required>
+                        </div>
+
+                        <div>
+                            <label for="input-store-stars" class="sr-only">營養均衡星等</label>
+                            <select id="input-store-stars" class="select-control" title="蛋白質與蔬果均衡星等">
+                                <option value="5">★★★★★ (5星)</option>
+                                <option value="4" selected>★★★★☆ (4星)</option>
+                                <option value="3">★★★☆☆ (3星)</option>
+                                <option value="2">★★☆☆☆ (2星)</option>
+                                <option value="1">★☆☆☆☆ (1星)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="store-form-bottom">
+                        <div class="mealtime-checks" role="group" aria-label="新增店家的適用餐期">
+                            <span class="mealtime-checks-label">⏰ 適用餐期：</span>
+                            <label class="check-pill"><input type="checkbox" name="add-store-mealtime" value="早餐"> 早餐</label>
+                            <label class="check-pill"><input type="checkbox" name="add-store-mealtime" value="午餐" checked> 午餐</label>
+                            <label class="check-pill"><input type="checkbox" name="add-store-mealtime" value="晚餐" checked> 晚餐</label>
+                            <label class="check-pill"><input type="checkbox" name="add-store-mealtime" value="宵夜"> 宵夜</label>
+                        </div>
+                        <button type="submit" class="btn btn-dark">
+                            ➕ 加入口袋名單
+                        </button>
+                    </div>
+                </form>
+
+                <!-- 口袋名單快速搜尋與分類過濾 -->
+                <div class="list-search-bar">
+                    <div>
+                        <label for="search-menu-keyword" class="sr-only">搜尋口袋名單關鍵字</label>
+                        <input type="search" id="search-menu-keyword" class="input-control" placeholder="🔍 搜尋店家或餐點關鍵字...">
+                    </div>
+                    <div>
+                        <label for="search-menu-zone" class="sr-only">篩選口袋名單商圈</label>
+                        <select id="search-menu-zone" class="select-control">
+                            <option value="全部區域">📍 全部商圈</option>
+                            <option value="大學城">🏫 大學城</option>
+                            <option value="水源街">🍜 水源街</option>
+                            <option value="北新路">🍱 北新路</option>
+                            <option value="大田寮/英專路">🛵 大田寮/英專路</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="search-menu-cuisine" class="sr-only">篩選口袋名單料理類別</label>
+                        <select id="search-menu-cuisine" class="select-control">
+                            <option value="全部類別">🍽️ 全部料理類別</option>
+                            <option value="便當飯類">🍱 便當飯類</option>
+                            <option value="麵食小吃">🍜 麵食小吃</option>
+                            <option value="健康餐盒">🥗 健康餐盒</option>
+                            <option value="日式料理">🍣 日式料理</option>
+                            <option value="韓式/鍋物">🍲 韓式/鍋物</option>
+                            <option value="早午餐輕食">🥪 早午餐輕食</option>
+                            <option value="超商/其他">🏪 超商/其他</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- 口袋名單卡片網格 -->
+                <div id="menu-cards-grid" class="menu-cards-grid"></div>
+            </div>
+
+            <!-- 分頁 B：近期用餐紀錄明細與手動補登 -->
+            <div id="tab-panel-history" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-history">
+                <div class="history-top-bar">
+                    <p class="section-desc">所有紀錄依用餐日期與時間由新至舊排序；沒透過抽餐吃的超商或聚餐也可手動補登。</p>
+                    <button type="button" id="btn-open-manual-record" class="btn btn-primary btn-sm">
+                        ➕ 手動補登外食紀錄
+                    </button>
+                </div>
+
+                <div class="table-scroll">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>用餐日期與時間</th>
+                                <th>餐期</th>
+                                <th>店家與餐點</th>
+                                <th>商圈</th>
+                                <th>花費金額</th>
+                                <th>攝取熱量</th>
+                                <th style="text-align:right;">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-table-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal 1：編輯口袋名單店家 -->
+    <dialog id="modal-edit-store" class="modal-dialog" aria-labelledby="modal-edit-title">
+        <form id="form-edit-store" class="modal-inner">
+            <div class="modal-header">
+                <h3 id="modal-edit-title" class="modal-title">✏️ 編輯口袋名單店家</h3>
+                <button type="button" id="btn-close-edit-modal" class="icon-btn" aria-label="關閉視窗">✕</button>
+            </div>
+
+            <input type="hidden" id="edit-store-id">
+
+            <div class="modal-fields">
+                <div>
+                    <label for="edit-store-name" class="field-label">店家與餐點名稱</label>
+                    <input type="text" id="edit-store-name" class="input-control" maxlength="80" required>
+                </div>
+
+                <div class="modal-row-2">
+                    <div>
+                        <label for="edit-store-zone" class="field-label">商圈</label>
+                        <select id="edit-store-zone" class="select-control">
+                            <option value="大學城">🏫 大學城</option>
+                            <option value="水源街">🍜 水源街</option>
+                            <option value="北新路">🍱 北新路</option>
+                            <option value="大田寮/英專路">🛵 大田寮/英專路</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="edit-store-cuisine" class="field-label">料理類別</label>
+                        <select id="edit-store-cuisine" class="select-control">
+                            <option value="便當飯類">🍱 便當飯類</option>
+                            <option value="麵食小吃">🍜 麵食小吃</option>
+                            <option value="健康餐盒">🥗 健康餐盒</option>
+                            <option value="日式料理">🍣 日式料理</option>
+                            <option value="韓式/鍋物">🍲 韓式/鍋物</option>
+                            <option value="早午餐輕食">🥪 早午餐輕食</option>
+                            <option value="超商/其他">🏪 超商/其他</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="modal-row-2">
+                    <div>
+                        <label for="edit-store-price" class="field-label">價格 (NT$)</label>
+                        <input type="number" id="edit-store-price" class="input-control" min="10" max="5000" required>
+                    </div>
+                    <div>
+                        <label for="edit-store-cal" class="field-label">預估熱量 (kcal)</label>
+                        <input type="number" id="edit-store-cal" class="input-control" min="30" max="5000" required>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="edit-store-stars" class="field-label">營養均衡星等</label>
+                    <select id="edit-store-stars" class="select-control">
+                        <option value="5">★★★★★ (5星 - 高纖高蛋白)</option>
+                        <option value="4">★★★★☆ (4星 - 營養均衡)</option>
+                        <option value="3">★★★☆☆ (3星 - 一般外食)</option>
+                        <option value="2">★★☆☆☆ (2星 - 偏油或少菜)</option>
+                        <option value="1">★☆☆☆☆ (1星 - 炸物/宵夜點心)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <span class="field-label">適用餐期</span>
+                    <div class="mealtime-checks">
+                        <label class="check-pill"><input type="checkbox" name="edit-store-mealtime" value="早餐"> 早餐</label>
+                        <label class="check-pill"><input type="checkbox" name="edit-store-mealtime" value="午餐"> 午餐</label>
+                        <label class="check-pill"><input type="checkbox" name="edit-store-mealtime" value="晚餐"> 晚餐</label>
+                        <label class="check-pill"><input type="checkbox" name="edit-store-mealtime" value="宵夜"> 宵夜</label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" id="btn-cancel-edit-modal" class="btn btn-secondary">取消</button>
+                <button type="submit" class="btn btn-primary">儲存變更</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- Modal 2：手動補登外食紀錄 -->
+    <dialog id="modal-manual-record" class="modal-dialog" aria-labelledby="modal-manual-title">
+        <form id="form-manual-record" class="modal-inner">
+            <div class="modal-header">
+                <h3 id="modal-manual-title" class="modal-title">➕ 手動補登外食紀錄</h3>
+                <button type="button" id="btn-close-manual-modal" class="icon-btn" aria-label="關閉視窗">✕</button>
+            </div>
+
+            <div class="modal-fields">
+                <div class="modal-row-2">
+                    <div>
+                        <label for="manual-rec-date" class="field-label">用餐日期</label>
+                        <input type="date" id="manual-rec-date" class="input-control" required>
+                    </div>
+                    <div>
+                        <label for="manual-rec-time" class="field-label">時間</label>
+                        <input type="time" id="manual-rec-time" class="input-control" required>
+                    </div>
+                </div>
+
+                <div class="modal-row-2">
+                    <div>
+                        <label for="manual-rec-mealtime" class="field-label">餐期</label>
+                        <select id="manual-rec-mealtime" class="select-control">
+                            <option value="早餐">🌅 早餐</option>
+                            <option value="午餐">☀️ 午餐</option>
+                            <option value="晚餐">🌙 晚餐</option>
+                            <option value="宵夜">🦉 宵夜</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="manual-rec-zone" class="field-label">商圈 / 地點</label>
+                        <select id="manual-rec-zone" class="select-control">
+                            <option value="大學城">🏫 大學城</option>
+                            <option value="水源街">🍜 水源街</option>
+                            <option value="北新路">🍱 北新路</option>
+                            <option value="大田寮/英專路">🛵 大田寮/英專路</option>
+                            <option value="其他">📍 其他地點</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="manual-rec-name" class="field-label">店家與餐點名稱</label>
+                    <input type="text" id="manual-rec-name" class="input-control" placeholder="例如：7-11 雞胸肉沙拉＋無糖豆漿" maxlength="80" required>
+                </div>
+
+                <div class="modal-row-2">
+                    <div>
+                        <label for="manual-rec-cuisine" class="field-label">料理類別</label>
+                        <select id="manual-rec-cuisine" class="select-control">
+                            <option value="超商/其他">🏪 超商/其他</option>
+                            <option value="便當飯類">🍱 便當飯類</option>
+                            <option value="麵食小吃">🍜 麵食小吃</option>
+                            <option value="健康餐盒">🥗 健康餐盒</option>
+                            <option value="日式料理">🍣 日式料理</option>
+                            <option value="韓式/鍋物">🍲 韓式/鍋物</option>
+                            <option value="早午餐輕食">🥪 早午餐輕食</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="manual-rec-stars" class="field-label">營養均衡星等</label>
+                        <select id="manual-rec-stars" class="select-control">
+                            <option value="5">★★★★★ (5星)</option>
+                            <option value="4">★★★★☆ (4星)</option>
+                            <option value="3" selected>★★★☆☆ (3星)</option>
+                            <option value="2">★★☆☆☆ (2星)</option>
+                            <option value="1">★☆☆☆☆ (1星)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="modal-row-2">
+                    <div>
+                        <label for="manual-rec-price" class="field-label">花費金額 (NT$)</label>
+                        <input type="number" id="manual-rec-price" class="input-control" placeholder="如: 95" min="0" max="10000" required>
+                    </div>
+                    <div>
+                        <label for="manual-rec-cal" class="field-label">預估熱量 (kcal)</label>
+                        <input type="number" id="manual-rec-cal" class="input-control" placeholder="如: 420" min="0" max="10000" required>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" id="btn-cancel-manual-modal" class="btn btn-secondary">取消</button>
+                <button type="submit" class="btn btn-emerald">新增紀錄</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- 頁尾 -->
+    <footer class="site-footer">
+        <div class="container footer-text">
+            今天吃什麼？外食預算與營養決策器 · 淡江大學生活圈實戰版 · 資料安全儲存於本地瀏覽器（支援 JSON 匯出與還原）
+        </div>
+    </footer>
+
+</body>
+</html>
